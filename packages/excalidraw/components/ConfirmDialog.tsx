@@ -17,6 +17,7 @@ interface Props extends Omit<DialogProps, "onCloseRequest"> {
   onCancel: () => void;
   confirmText?: string;
   cancelText?: string;
+  focusCancel?: boolean;
 }
 const ConfirmDialog = (props: Props) => {
   const {
@@ -26,6 +27,8 @@ const ConfirmDialog = (props: Props) => {
     confirmText = t("buttons.confirm"),
     cancelText = t("buttons.cancel"),
     className = "",
+    autofocus,
+    focusCancel = false,
     ...rest
   } = props;
   const setAppState = useExcalidrawSetAppState();
@@ -37,12 +40,14 @@ const ConfirmDialog = (props: Props) => {
       onCloseRequest={onCancel}
       size="small"
       {...rest}
+      autofocus={focusCancel ? false : autofocus}
       className={`confirm-dialog ${className}`}
     >
       {children}
       <div className="confirm-dialog-buttons">
         <DialogActionButton
           label={cancelText}
+          autoFocus={focusCancel}
           onClick={() => {
             setAppState({ openMenu: null });
             setIsLibraryMenuOpen(false);

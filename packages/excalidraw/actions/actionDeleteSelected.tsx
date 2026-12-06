@@ -25,11 +25,13 @@ import { CaptureUpdateAction } from "@excalidraw/element";
 
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 
+import { editorJotaiStore } from "../editor-jotai";
 import { t } from "../i18n";
 import { getSelectedElements, isSomeElementSelected } from "../scene";
 import { TrashIcon } from "../components/icons";
 import { IconButton } from "../components/IconButton";
 
+import { activeConfirmDialogAtom } from "../components/ActiveConfirmDialog";
 import { useStylesPanelMode } from "../components/App";
 
 import { register } from "./register";
@@ -205,13 +207,22 @@ const handleGroupEditingState = (
   return appState;
 };
 
-export const actionDeleteSelected = register({
+export const actionDeleteSelected = register<
+  "cut" | { elementIds: ReadonlySet<string> } | null
+>({
   name: "deleteSelectedElements",
   label: "labels.delete",
   icon: TrashIcon,
-  trackEvent: { category: "element", action: "delete" },
+  trackEvent: {
+    category: "element",
+    action: "delete",
+    predicate: (_appState, _elements, value) => !value,
+  },
   perform: (elements, appState, formData, app) => {
     if (appState.selectedLinearElement?.isEditing) {
+      if (formData && formData !== "cut") {
+        return false;
+      }
       const { elementId, selectedPointsIndices } =
         appState.selectedLinearElement;
       const elementsMap = app.scene.getNonDeletedElementsMap();
@@ -270,6 +281,26 @@ export const actionDeleteSelected = register({
         },
         captureUpdate: CaptureUpdateAction.IMMEDIATELY,
       };
+    }
+
+    if (formData !== "cut") {
+      const selection = app.scene.getSelectedElements(appState);
+      if (formData) {
+        // Confirmation only applies to the selection that opened the dialog.
+        if (
+          selection.length !== formData.elementIds.size ||
+          selection.some((element) => !formData.elementIds.has(element.id))
+        ) {
+          return false;
+        }
+      } else if (selection.length > 1 || selection.some(isFrameLikeElement)) {
+        editorJotaiStore.set(activeConfirmDialogAtom, {
+          name: "deleteSelection",
+          editorId: app.id,
+          elementIds: new Set(selection.map((element) => element.id)),
+        });
+        return false;
+      }
     }
 
     let { elements: nextElements, appState: nextAppState } =

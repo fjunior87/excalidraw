@@ -18,6 +18,7 @@ export const Modal: React.FC<{
   labelledBy: string;
   theme?: AppState["theme"];
   closeOnClickOutside?: boolean;
+  stopKeyDownPropagation?: boolean;
 }> = (props) => {
   const { closeOnClickOutside = true } = props;
   const modalRoot = useCreatePortalContainer({
@@ -38,6 +39,8 @@ export const Modal: React.FC<{
       event.nativeEvent.stopImmediatePropagation();
       event.stopPropagation();
       props.onCloseRequest();
+    } else if (props.stopKeyDownPropagation) {
+      event.stopPropagation();
     }
   };
 
