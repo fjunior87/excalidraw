@@ -29,6 +29,7 @@ export interface DialogProps {
   title: React.ReactNode | false;
   autofocus?: boolean;
   closeOnClickOutside?: boolean;
+  stopKeyDownPropagation?: boolean;
 }
 
 function getDialogSize(size: DialogSize): number {
@@ -112,6 +113,7 @@ export const Dialog = (props: DialogProps) => {
       maxWidth={getDialogSize(props.size)}
       onCloseRequest={onClose}
       closeOnClickOutside={props.closeOnClickOutside}
+      stopKeyDownPropagation={props.stopKeyDownPropagation}
     >
       <Island ref={setIslandNode}>
         {props.title && (

@@ -1,15 +1,16 @@
 import React from "react";
 
-import { KEYS } from "@excalidraw/common";
+import { CODES, KEYS } from "@excalidraw/common";
 
 import { Excalidraw } from "../index";
 import { API } from "../tests/helpers/api";
-import { Keyboard } from "../tests/helpers/ui";
+import { Keyboard, UI } from "../tests/helpers/ui";
 import {
   assertElements,
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "../tests/test-utils";
 
@@ -41,16 +42,19 @@ describe("deleting a selection", () => {
     assertElements(h.elements, [{ id: rectangle.id, isDeleted: true }]);
   });
 
-  it("leaves a multi-element selection intact until confirmed", () => {
+  it("focuses Cancel first and leaves a multi-element selection intact until confirmed", async () => {
     const rectangle = API.createElement({ type: "rectangle" });
     const ellipse = API.createElement({ type: "ellipse" });
     API.setElements([rectangle, ellipse]);
     API.setSelectedElements([rectangle, ellipse]);
 
     Keyboard.keyDown(KEYS.BACKSPACE);
-    expect(
-      screen.getByRole("dialog", { name: "Delete selection?" }),
-    ).not.toBeNull();
+    const dialog = screen.getByRole("dialog", { name: "Delete selection?" });
+    await waitFor(() => {
+      expect(
+        within(dialog).getByRole("button", { name: "Cancel" }),
+      ).toHaveFocus();
+    });
     assertElements(h.elements, [
       { id: rectangle.id, isDeleted: false, selected: true },
       { id: ellipse.id, isDeleted: false, selected: true },
@@ -73,6 +77,33 @@ describe("deleting a selection", () => {
       { id: rectangle.id, isDeleted: true },
       { id: ellipse.id, isDeleted: true },
     ]);
+  });
+
+  it("blocks the canvas undo shortcut while the dialog has focus", () => {
+    const rectangle = UI.createElement("rectangle", { x: 10, y: 10 });
+    const ellipse = UI.createElement("ellipse", { x: 150, y: 150 });
+    API.setSelectedElements([...h.app.scene.getNonDeletedElements()]);
+
+    Keyboard.keyDown(KEYS.DELETE);
+    const dialog = screen.getByRole("dialog", { name: "Delete selection?" });
+    const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+    cancel.focus();
+    const undoStackSize = API.getUndoStack().length;
+    const undo = { key: KEYS.Z, code: CODES.Z, [KEYS.CTRL_OR_CMD]: true };
+
+    fireEvent.keyDown(cancel, undo);
+    expect(API.getUndoStack()).toHaveLength(undoStackSize);
+    assertElements(h.elements, [
+      { id: rectangle.id, isDeleted: false, selected: true },
+      { id: ellipse.id, isDeleted: false, selected: true },
+    ]);
+
+    Keyboard.keyDown(KEYS.ESCAPE, cancel);
+    expect(
+      screen.queryByRole("dialog", { name: "Delete selection?" }),
+    ).toBeNull();
+    fireEvent.keyDown(document, undo);
+    expect(API.getUndoStack()).toHaveLength(undoStackSize - 1);
   });
 
   it("does not delete a different selection if the host changes it", () => {

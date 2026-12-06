@@ -57,6 +57,8 @@ export const ActiveConfirmDialog = () => {
         onCancel={() => setActiveConfirmDialog(null)}
         title={t("deleteSelectionDialog.title")}
         confirmText={t("labels.delete")}
+        focusCancel
+        stopKeyDownPropagation
       >
         <p>{t("deleteSelectionDialog.message")}</p>
       </ConfirmDialog>
