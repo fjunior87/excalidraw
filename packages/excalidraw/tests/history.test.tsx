@@ -3,7 +3,9 @@ import {
   queryByText,
   fireEvent,
   queryByTestId,
+  screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { vi } from "vitest";
 import { pointFrom } from "@excalidraw/math";
@@ -83,6 +85,11 @@ import type { AppState } from "../types";
 const { h } = window;
 
 const mouse = new Pointer("mouse");
+
+const confirmSelectionDeletion = () => {
+  const dialog = screen.getByRole("dialog", { name: "Delete selection?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+};
 
 const checkpoint = (name: string) => {
   expect(renderStaticScene.mock.calls.length).toMatchSnapshot(
@@ -895,6 +902,7 @@ describe("history", () => {
 
       mouse.select([rect2, rect3]);
       Keyboard.keyDown(KEYS.DELETE);
+      confirmSelectionDeletion();
 
       expect(API.getUndoStack().length).toBe(6);
 
@@ -1908,6 +1916,7 @@ describe("history", () => {
       it("should unbind rectangles from arrow on deletion and rebind on undo", async () => {
         mouse.select([rect1, rect2]);
         Keyboard.keyPress(KEYS.DELETE);
+        confirmSelectionDeletion();
         expect(API.getUndoStack().length).toBe(8);
         expect(API.getRedoStack().length).toBe(0);
         expect(h.elements).toEqual([

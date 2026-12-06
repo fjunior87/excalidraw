@@ -1,12 +1,115 @@
 import React from "react";
 
+import { KEYS } from "@excalidraw/common";
+
 import { Excalidraw } from "../index";
 import { API } from "../tests/helpers/api";
-import { act, assertElements, render } from "../tests/test-utils";
+import { Keyboard } from "../tests/helpers/ui";
+import {
+  assertElements,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "../tests/test-utils";
 
+import { actionCut } from "./actionClipboard";
 import { actionDeleteSelected } from "./actionDeleteSelected";
 
 const { h } = window;
+
+const clickDeleteDialogButton = (name: "Delete" | "Cancel") => {
+  const dialog = screen.getByRole("dialog", { name: "Delete selection?" });
+  fireEvent.click(within(dialog).getByRole("button", { name }));
+};
+
+describe("deleting a selection", () => {
+  beforeEach(async () => {
+    await render(<Excalidraw handleKeyboardGlobally />);
+  });
+
+  it("immediately deletes one element without a dialog", () => {
+    const rectangle = API.createElement({ type: "rectangle" });
+    API.setElements([rectangle]);
+    API.setSelectedElements([rectangle]);
+
+    Keyboard.keyDown(KEYS.DELETE);
+
+    expect(
+      screen.queryByRole("dialog", { name: "Delete selection?" }),
+    ).toBeNull();
+    assertElements(h.elements, [{ id: rectangle.id, isDeleted: true }]);
+  });
+
+  it("leaves a multi-element selection intact until confirmed", () => {
+    const rectangle = API.createElement({ type: "rectangle" });
+    const ellipse = API.createElement({ type: "ellipse" });
+    API.setElements([rectangle, ellipse]);
+    API.setSelectedElements([rectangle, ellipse]);
+
+    Keyboard.keyDown(KEYS.BACKSPACE);
+    expect(
+      screen.getByRole("dialog", { name: "Delete selection?" }),
+    ).not.toBeNull();
+    assertElements(h.elements, [
+      { id: rectangle.id, isDeleted: false, selected: true },
+      { id: ellipse.id, isDeleted: false, selected: true },
+    ]);
+    clickDeleteDialogButton("Cancel");
+    expect(
+      screen.queryByRole("dialog", { name: "Delete selection?" }),
+    ).toBeNull();
+    assertElements(h.elements, [
+      { id: rectangle.id, isDeleted: false, selected: true },
+      { id: ellipse.id, isDeleted: false, selected: true },
+    ]);
+
+    Keyboard.keyDown(KEYS.DELETE);
+    clickDeleteDialogButton("Delete");
+    expect(
+      screen.queryByRole("dialog", { name: "Delete selection?" }),
+    ).toBeNull();
+    assertElements(h.elements, [
+      { id: rectangle.id, isDeleted: true },
+      { id: ellipse.id, isDeleted: true },
+    ]);
+  });
+
+  it("does not delete a different selection if the host changes it", () => {
+    const rectangle = API.createElement({ type: "rectangle" });
+    const ellipse = API.createElement({ type: "ellipse" });
+    const diamond = API.createElement({ type: "diamond" });
+    API.setElements([rectangle, ellipse, diamond]);
+    API.setSelectedElements([rectangle, ellipse]);
+
+    Keyboard.keyDown(KEYS.DELETE);
+    API.setSelectedElements([rectangle, diamond]);
+    clickDeleteDialogButton("Delete");
+
+    assertElements(h.elements, [
+      { id: rectangle.id, isDeleted: false, selected: true },
+      { id: ellipse.id, isDeleted: false },
+      { id: diamond.id, isDeleted: false, selected: true },
+    ]);
+  });
+
+  it("keeps cutting multiple elements immediate", () => {
+    const rectangle = API.createElement({ type: "rectangle" });
+    const ellipse = API.createElement({ type: "ellipse" });
+    API.setElements([rectangle, ellipse]);
+    API.setSelectedElements([rectangle, ellipse]);
+
+    API.executeAction(actionCut);
+
+    expect(
+      screen.queryByRole("dialog", { name: "Delete selection?" }),
+    ).toBeNull();
+    assertElements(h.elements, [
+      { id: rectangle.id, isDeleted: true },
+      { id: ellipse.id, isDeleted: true },
+    ]);
+  });
+});
 
 describe("deleting selected elements when frame selected should keep children + select them", () => {
   beforeEach(async () => {
@@ -26,14 +129,16 @@ describe("deleting selected elements when frame selected should keep children + 
     API.setElements([f1, r1]);
 
     API.setSelectedElements([f1]);
-
-    act(() => {
-      h.app.actionManager.executeAction(actionDeleteSelected);
-    });
+    API.executeAction(actionDeleteSelected);
+    assertElements(h.elements, [
+      { id: f1.id, isDeleted: false, selected: true },
+      { id: r1.id, isDeleted: false, frameId: f1.id },
+    ]);
+    clickDeleteDialogButton("Delete");
 
     assertElements(h.elements, [
       { id: f1.id, isDeleted: true },
-      { id: r1.id, isDeleted: false, selected: true },
+      { id: r1.id, isDeleted: false, selected: true, frameId: null },
     ]);
   });
 
@@ -63,10 +168,8 @@ describe("deleting selected elements when frame selected should keep children + 
     API.setElements([f1, r1, t1]);
 
     API.setSelectedElements([f1]);
-
-    act(() => {
-      h.app.actionManager.executeAction(actionDeleteSelected);
-    });
+    API.executeAction(actionDeleteSelected);
+    clickDeleteDialogButton("Delete");
 
     assertElements(h.elements, [
       { id: f1.id, isDeleted: true },
@@ -101,10 +204,8 @@ describe("deleting selected elements when frame selected should keep children + 
     API.setElements([f1, r1, t1]);
 
     API.setSelectedElements([f1]);
-
-    act(() => {
-      h.app.actionManager.executeAction(actionDeleteSelected);
-    });
+    API.executeAction(actionDeleteSelected);
+    clickDeleteDialogButton("Delete");
 
     assertElements(h.elements, [
       { id: f1.id, isDeleted: true },
@@ -139,10 +240,8 @@ describe("deleting selected elements when frame selected should keep children + 
     API.setElements([f1, r1, t1]);
 
     API.setSelectedElements([f1, t1]);
-
-    act(() => {
-      h.app.actionManager.executeAction(actionDeleteSelected);
-    });
+    API.executeAction(actionDeleteSelected);
+    clickDeleteDialogButton("Delete");
 
     assertElements(h.elements, [
       { id: f1.id, isDeleted: true },
@@ -177,10 +276,8 @@ describe("deleting selected elements when frame selected should keep children + 
     API.setElements([f1, a1, t1]);
 
     API.setSelectedElements([f1, t1]);
-
-    act(() => {
-      h.app.actionManager.executeAction(actionDeleteSelected);
-    });
+    API.executeAction(actionDeleteSelected);
+    clickDeleteDialogButton("Delete");
 
     assertElements(h.elements, [
       { id: f1.id, isDeleted: true },
@@ -200,10 +297,8 @@ describe("deleting selected elements when frame selected should keep children + 
     API.setElements([f1, r1]);
 
     API.setSelectedElements([f1, r1]);
-
-    act(() => {
-      h.app.actionManager.executeAction(actionDeleteSelected);
-    });
+    API.executeAction(actionDeleteSelected);
+    clickDeleteDialogButton("Delete");
 
     assertElements(h.elements, [
       { id: f1.id, isDeleted: true },
