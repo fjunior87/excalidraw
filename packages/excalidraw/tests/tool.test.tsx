@@ -17,6 +17,31 @@ import { act, fireEvent, GlobalTestState, render } from "./test-utils";
 
 import type { AppClassProperties, ExcalidrawImperativeAPI } from "../types";
 
+it("groups the eraser with selection before the drawing tools", async () => {
+  const { container } = await render(<Excalidraw />);
+  const toolButtons = container.querySelectorAll<HTMLElement>(
+    '.App-toolbar button[data-testid^="toolbar-"]:not([data-testid="toolbar-lock"])',
+  );
+
+  expect(
+    Array.from(toolButtons, (button) =>
+      button.dataset.testid?.replace(/^toolbar-/, ""),
+    ),
+  ).toEqual([
+    "hand",
+    "selection",
+    "eraser",
+    "rectangle",
+    "diamond",
+    "ellipse",
+    "arrow",
+    "line",
+    "freedraw",
+    "text",
+    "image",
+  ]);
+});
+
 describe("setActiveTool()", () => {
   const h = window.h;
 
