@@ -53,7 +53,7 @@ import {
   historyCommandIcon,
 } from "../icons";
 
-import { TOOLS, getToolLetter } from "../Tools";
+import { TOOLS, getToolLetter, isToolButtonDisabled } from "../Tools";
 import { canChangeBackgroundColor, canChangeStrokeColor } from "../Actions";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { activeConfirmDialogAtom } from "../ActiveConfirmDialog";
@@ -532,6 +532,12 @@ function CommandPaletteInner({
               icon: config.icon,
               keywords: ["toolbar"],
               viewMode: false,
+              predicate:
+                value === "annotation"
+                  ? () =>
+                      app.canUseAnnotation() &&
+                      !isToolButtonDisabled(app, value)
+                  : undefined,
               perform: () => {
                 app.setActiveTool({ type: value }, { toggle: false });
               },

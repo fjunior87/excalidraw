@@ -11,7 +11,7 @@
 
     z-index: var(--zIndex-svgLayer);
 
-    & svg {
+    & > svg {
       image-rendering: auto;
       overflow: visible;
       position: absolute;
