@@ -443,7 +443,7 @@ import { activeEyeDropperAtom } from "./EyeDropper";
 import { ViewportStatusBorder } from "./ViewportStatusFrame/ViewportStatusFrame";
 import LayerUI from "./LayerUI";
 import { ElementCanvasButton } from "./MagicButton";
-import { SVGLayer } from "./SVGLayer";
+import { AnnotationTrail, SVGLayer } from "./SVGLayer";
 import { searchItemInFocusAtom } from "./SearchMenu";
 import { isSidebarDockedAtom } from "./Sidebar/Sidebar";
 import { StaticCanvas, InteractiveCanvas } from "./canvases";
@@ -714,6 +714,8 @@ class App extends React.Component<AppProps, AppState> {
 
   drawShape = new AppDrawShape(this);
   laserTrails = new LaserTrails(this);
+  private annotationTrail = new AnnotationTrail();
+  private removeAnnotationListeners?: (keepGesture?: boolean) => void;
   eraserTrail = new EraserTrail(this);
   lassoTrail = new LassoTrail(this);
   cursorHints = new CursorHints(this);
@@ -820,7 +822,10 @@ class App extends React.Component<AppProps, AppState> {
         console.warn(
           `"${props.activeTool.type}" tool ("props.activeTool") cannot be activated — disabled via "UIOptions.tools", or not enabled while non-interactive (see "interaction.enabled.tools")`,
         );
-      } else {
+      } else if (
+        props.activeTool.type !== TOOL_TYPE.annotation ||
+        !viewModeEnabled
+      ) {
         forcedActiveTool = updateActiveTool(defaultAppState, props.activeTool);
       }
     }
@@ -1000,6 +1005,22 @@ class App extends React.Component<AppProps, AppState> {
       return tools?.custom === true;
     }
     return false;
+  };
+
+  public canUseAnnotation = () =>
+    !this.state.viewModeEnabled && this.isToolSupported(TOOL_TYPE.annotation);
+
+  public hasAnnotations = this.annotationTrail.hasMarks;
+  public onAnnotationsChange = this.annotationTrail.subscribe;
+
+  public clearAnnotations = () => {
+    this.removeAnnotationListeners?.();
+    this.annotationTrail.clear();
+  };
+
+  private cancelAnnotationStroke = (keepGesture = false) => {
+    this.removeAnnotationListeners?.(keepGesture);
+    this.annotationTrail.cancelPath();
   };
 
   /**
@@ -2457,6 +2478,8 @@ class App extends React.Component<AppProps, AppState> {
                           <div className="excalidraw-contextMenuContainer" />
                           <div className="excalidraw-eye-dropper-container" />
                           <SVGLayer
+                            annotationTrail={this.annotationTrail}
+                            viewport={this.state}
                             trails={[
                               this.laserTrails,
                               this.lassoTrail,
@@ -3107,6 +3130,7 @@ class App extends React.Component<AppProps, AppState> {
   // Lifecycle
 
   private onBlur = withBatchedUpdates(() => {
+    this.cancelAnnotationStroke();
     isHoldingSpace = false;
     this.setState({
       isBindingEnabled: this.state.bindingPreference === "enabled",
@@ -3189,6 +3213,7 @@ class App extends React.Component<AppProps, AppState> {
   /** Ends active input sessions before switching to a view-mode/non-interactive
    *  mode. */
   private terminateActiveInteraction = () => {
+    this.cancelAnnotationStroke();
     // Complete any active pointer interaction before clearing the state it
     // relies on. Among other things this tears down window-level listeners.
     this.maybeCleanupAfterMissingPointerUp(null);
@@ -3416,6 +3441,8 @@ class App extends React.Component<AppProps, AppState> {
     if (
       forcedToolChanged ||
       prevState.activeTool !== this.state.activeTool ||
+      (forcedTool.type === TOOL_TYPE.annotation &&
+        prevState.viewModeEnabled !== this.state.viewModeEnabled) ||
       this.isToolSupported(forcedTool.type, prevProps) !==
         this.isToolSupported(forcedTool.type, this.props)
     ) {
@@ -3437,6 +3464,7 @@ class App extends React.Component<AppProps, AppState> {
    */
   private resetScene = withBatchedUpdates(
     (opts?: { resetLoadingState: boolean }) => {
+      this.clearAnnotations();
       this.scene.replaceAllElements([]);
       this.setState((state) => ({
         ...getDefaultAppState(),
@@ -3808,6 +3836,7 @@ class App extends React.Component<AppProps, AppState> {
     this.removeEventListeners();
     this.library.destroy();
     this.laserTrails.stop();
+    this.clearAnnotations();
     this.drawShape.stop();
     this.eraserTrail.stop();
     this.onChangeEmitter.clear();
@@ -4097,6 +4126,14 @@ class App extends React.Component<AppProps, AppState> {
     this.handleInteractionStateChange(prevProps, prevState);
     this.handleForcedToolChange(prevProps, prevState);
 
+    if (
+      this.removeAnnotationListeners &&
+      (this.state.activeTool.type !== TOOL_TYPE.annotation ||
+        !this.canUseAnnotation())
+    ) {
+      this.cancelAnnotationStroke();
+    }
+
     this.appStateObserver.flush(prevState);
 
     this.updateEmbeddables();
@@ -4339,6 +4376,14 @@ class App extends React.Component<AppProps, AppState> {
     // fix for Apple Pencil Scribble (do not prevent for other devices)
     if (isIOS) {
       event.preventDefault();
+    }
+
+    if (event.touches.length > 1) {
+      this.cancelAnnotationStroke(true);
+    }
+    if (this.state.activeTool.type === TOOL_TYPE.annotation) {
+      App.resetTapTwice();
+      return;
     }
 
     if (!didTapTwice) {
@@ -5959,6 +6004,10 @@ class App extends React.Component<AppProps, AppState> {
     } = {},
   ) => {
     const { keepSelection = false } = opts;
+
+    if (tool.type === TOOL_TYPE.annotation && this.state.viewModeEnabled) {
+      return;
+    }
 
     if (!this.isToolSupported(tool.type)) {
       console.warn(
@@ -8348,9 +8397,8 @@ class App extends React.Component<AppProps, AppState> {
     }
 
     this.maybeCleanupAfterMissingPointerUp(event.nativeEvent);
-    // laser pointer is a presentation aid, not an edit — using it while
-    // following someone shouldn't break follow
-    if (this.state.activeTool.type !== "laser") {
+    // Presentation tools don't edit the scene and shouldn't break follow.
+    if (!oneOf(this.state.activeTool.type, ["laser", "annotation"])) {
       this.requestUnfollow();
     }
 
@@ -8439,7 +8487,9 @@ class App extends React.Component<AppProps, AppState> {
     if (selection?.anchorNode) {
       selection.removeAllRanges();
     }
-    this.maybeOpenContextMenuAfterPointerDownOnTouchDevices(event);
+    if (this.state.activeTool.type !== TOOL_TYPE.annotation) {
+      this.maybeOpenContextMenuAfterPointerDownOnTouchDevices(event);
+    }
 
     //fires only once, if pen is detected, penMode is enabled
     //the user can disable this by toggling the penMode button
@@ -8466,12 +8516,46 @@ class App extends React.Component<AppProps, AppState> {
       return;
     }
 
-    this.lastPointerDownEvent = event;
+    this.lastPointerDownEvent =
+      this.state.activeTool.type === TOOL_TYPE.annotation &&
+      this.canUseAnnotation()
+        ? null
+        : event;
 
     // we must exit before we set `cursorButton` state and `savePointer`
     // else it will send pointer state & laser pointer events in collab when
     // panning
     if (this.handleCanvasPanUsingWheelOrSpaceDrag(event)) {
+      return;
+    }
+
+    if (this.state.activeTool.type === TOOL_TYPE.annotation) {
+      if (
+        this.canUseAnnotation() &&
+        gesture.pointers.size === 1 &&
+        this.state.openDialog?.name !== "elementLinkSelector" &&
+        (event.button === POINTER_BUTTON.MAIN ||
+          event.button === POINTER_BUTTON.TOUCH)
+      ) {
+        const scrollbars = isOverScrollBars(
+          currentScrollBars,
+          event.clientX - this.state.offsetLeft,
+          event.clientY - this.state.offsetTop,
+        );
+        if (
+          scrollbars.isOverEither &&
+          this.handleDraggingScrollBar(
+            event,
+            this.initialPointerDownState(event),
+          )
+        ) {
+          return;
+        }
+        if (!this.state.penMode || event.pointerType !== "touch") {
+          this.startAnnotationStroke(event.pointerId, scenePointer);
+        }
+      }
+      // Don't enter the element, history or collaboration pointer flows.
       return;
     }
 
@@ -8803,6 +8887,51 @@ class App extends React.Component<AppProps, AppState> {
     }
   };
 
+  private startAnnotationStroke = (
+    pointerId: number,
+    scenePointer: { x: number; y: number },
+  ) => {
+    this.cancelAnnotationStroke(true);
+    this.annotationTrail.startPath(scenePointer.x, scenePointer.y);
+
+    const move = (event: PointerEvent) => {
+      if (event.pointerId === pointerId) {
+        const { x, y } = viewportCoordsToSceneCoords(event, this.state);
+        this.annotationTrail.addPoint(x, y);
+      }
+    };
+    const end = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId) {
+        return;
+      }
+      if (gesture.pointers.has(pointerId)) {
+        this.removePointer(event);
+      }
+      this.removeAnnotationListeners?.();
+      if (event.type === EVENT.POINTER_UP) {
+        move(event);
+        this.annotationTrail.finishPath();
+      } else {
+        this.annotationTrail.cancelPath();
+      }
+    };
+
+    window.addEventListener(EVENT.POINTER_MOVE, move);
+    window.addEventListener(EVENT.POINTER_UP, end);
+    window.addEventListener("pointercancel", end);
+    window.addEventListener("lostpointercapture", end);
+    this.removeAnnotationListeners = (keepGesture) => {
+      if (!keepGesture) {
+        gesture.pointers.delete(pointerId);
+      }
+      window.removeEventListener(EVENT.POINTER_MOVE, move);
+      window.removeEventListener(EVENT.POINTER_UP, end);
+      window.removeEventListener("pointercancel", end);
+      window.removeEventListener("lostpointercapture", end);
+      this.removeAnnotationListeners = undefined;
+    };
+  };
+
   private handleCanvasPointerUp = (
     event: React.PointerEvent<HTMLCanvasElement>,
   ) => {
@@ -8817,6 +8946,12 @@ class App extends React.Component<AppProps, AppState> {
     }
 
     this.removePointer(event);
+    if (
+      this.state.activeTool.type === TOOL_TYPE.annotation &&
+      this.canUseAnnotation()
+    ) {
+      return;
+    }
     this.lastPointerUpIsDoubleClick = this.isDoubleClick(
       this.lastPointerUpEvent,
       event,
@@ -9022,6 +9157,8 @@ class App extends React.Component<AppProps, AppState> {
     });
 
     if (gesture.pointers.size === 2) {
+      // Pinch/pan still needs both pointers after the annotation aborts.
+      this.cancelAnnotationStroke(true);
       gesture.lastCenter = getCenter(gesture.pointers);
       gesture.initialScale = this.state.zoom.value;
       gesture.initialDistance = getDistance(
@@ -13786,6 +13923,13 @@ class App extends React.Component<AppProps, AppState> {
   }
 
   private savePointer = (x: number, y: number, button: "up" | "down") => {
+    // Annotation input is local; don't broadcast its points as a cursor.
+    if (
+      this.state.activeTool.type === TOOL_TYPE.annotation &&
+      this.canUseAnnotation()
+    ) {
+      return;
+    }
     // don't broadcast pointer updates (props.onPointerUpdate) when
     // non-interactive, unless the active tool stays user-driven via
     // `interaction.enabled.tools` — collaborators render e.g. a presenter's

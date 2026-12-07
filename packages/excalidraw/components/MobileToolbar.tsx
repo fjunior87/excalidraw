@@ -7,6 +7,7 @@ import { t } from "../i18n";
 
 import { useTunnels } from "../context/tunnels";
 
+import { AnnotationMenuItems } from "./AnnotationMenuItems";
 import DropdownMenu from "./dropdownMenu/DropdownMenu";
 import { ToolPopover } from "./ToolPopover";
 import {
@@ -33,6 +34,7 @@ import {
   bucketFillIcon,
   mermaidLogoIcon,
   MagicIcon,
+  pencilIcon,
 } from "./icons";
 
 import "./ToolIcon.scss";
@@ -117,6 +119,7 @@ export const MobileToolbar = ({ app, setAppState }: MobileToolbarProps) => {
       "frame",
       "embeddable",
       "laser",
+      "annotation",
       "bucketfill",
       "magicframe",
     ] as const
@@ -141,6 +144,8 @@ export const MobileToolbar = ({ app, setAppState }: MobileToolbarProps) => {
       ? EmbedIcon
       : activeTool.type === "laser"
       ? laserPointerToolIcon
+      : activeTool.type === "annotation"
+      ? pencilIcon
       : activeTool.type === "bucketfill"
       ? bucketFillIcon
       : activeTool.type === "magicframe"
@@ -319,6 +324,7 @@ export const MobileToolbar = ({ app, setAppState }: MobileToolbarProps) => {
           >
             {t("toolBar.laser")}
           </DropdownMenu.Item>
+          <AnnotationMenuItems app={app} />
           <DropdownMenu.Item
             onSelect={() => app.setActiveTool({ type: "bucketfill" })}
             icon={bucketFillIcon}

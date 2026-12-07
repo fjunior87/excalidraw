@@ -29,6 +29,7 @@ import {
   handIcon,
   frameToolIcon,
   EmbedIcon,
+  pencilIcon,
 } from "./icons";
 
 import type {
@@ -143,6 +144,9 @@ export const TOOLS = defineTools({
   laser: {
     icon: laserPointerToolIcon,
     letterKey: KEYS.K,
+  },
+  annotation: {
+    icon: pencilIcon,
   },
   bucketfill: {
     icon: bucketFillIcon,

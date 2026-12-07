@@ -161,6 +161,7 @@ export type ToolType =
   | "magicframe"
   | "embeddable"
   | "laser"
+  | "annotation"
   | "autoshape"
   | "bucketfill";
 
@@ -1056,7 +1057,8 @@ export type UIOptions = Partial<{
   dockedSidebarBreakpoint: number;
   canvasActions: CanvasActions;
   tools: {
-    image: boolean;
+    image?: boolean;
+    annotation?: boolean;
   };
   /**
    * Optionally control the editor form factor and desktop UI mode from the host app.
@@ -1122,6 +1124,10 @@ export type AppClassProperties = {
   togglePenMode: App["togglePenMode"];
   toggleLock: App["toggleLock"];
   setActiveTool: App["setActiveTool"];
+  canUseAnnotation: App["canUseAnnotation"];
+  hasAnnotations: App["hasAnnotations"];
+  onAnnotationsChange: App["onAnnotationsChange"];
+  clearAnnotations: App["clearAnnotations"];
   setOpenDialog: App["setOpenDialog"];
   insertEmbeddableElement: App["insertEmbeddableElement"];
   onMagicframeToolSelect: App["onMagicframeToolSelect"];

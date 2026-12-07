@@ -6,6 +6,7 @@ import { KEYS } from "@excalidraw/common";
 import { useTunnels } from "../context/tunnels";
 import { t } from "../i18n";
 
+import { AnnotationMenuItems } from "./AnnotationMenuItems";
 import { useEditorInterface, useStylesPanelMode } from "./App";
 import { HintViewer } from "./HintViewer";
 import { Island } from "./Island";
@@ -23,6 +24,7 @@ import {
   MagicIcon,
   mermaidLogoIcon,
   DotsIcon,
+  pencilIcon,
 } from "./icons";
 import {
   ArrowToolButton,
@@ -66,6 +68,7 @@ const ExtraToolsDropdown = ({
   const frameToolSelected = activeTool.type === "frame";
   const drawShapeToolSelected = activeTool.type === "autoshape";
   const laserToolSelected = activeTool.type === "laser";
+  const annotationToolSelected = activeTool.type === "annotation";
   const bucketFillToolSelected = activeTool.type === "bucketfill";
   const lassoToolSelected =
     isFullStylesPanel &&
@@ -83,6 +86,7 @@ const ExtraToolsDropdown = ({
             (isFullStylesPanel && drawShapeToolSelected) ||
             lassoToolSelected ||
             bucketFillToolSelected ||
+            annotationToolSelected ||
             // in collab we're already highlighting the laser button
             // outside toolbar, so let's not highlight extra-tools button
             // on top of it
@@ -102,6 +106,8 @@ const ExtraToolsDropdown = ({
           ? drawShapeToolIcon
           : laserToolSelected && !app.props.isCollaborating
           ? laserPointerToolIcon
+          : annotationToolSelected
+          ? pencilIcon
           : lassoToolSelected
           ? LassoIcon
           : bucketFillToolSelected
@@ -152,6 +158,7 @@ const ExtraToolsDropdown = ({
         >
           {t("toolBar.laser")}
         </DropdownMenu.Item>
+        <AnnotationMenuItems app={app} />
         <DropdownMenu.Item
           onSelect={() => app.setActiveTool({ type: "bucketfill" })}
           icon={bucketFillIcon}
