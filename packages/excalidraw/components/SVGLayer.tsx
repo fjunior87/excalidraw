@@ -12,6 +12,7 @@ import type { AppState } from "../types";
 export class AnnotationTrail {
   private group: SVGGElement | null = null;
   private current: { stroke: LaserPointer; path: SVGPathElement } | null = null;
+  private frame: number | null = null;
   private changed = new Emitter();
 
   attach = (group: SVGGElement | null) => {
@@ -27,16 +28,34 @@ export class AnnotationTrail {
       return;
     }
     const path = document.createElementNS(SVG_NS, "path");
-    this.current = { stroke: new LaserPointer({ size: 3 }), path };
-    this.addPoint(x, y);
+    const stroke = new LaserPointer({ size: 3 });
+    stroke.addPoint([x, y, 1]);
+    this.current = { stroke, path };
+    this.drawCurrentPath();
     this.group.appendChild(path);
     this.changed.trigger();
   }
 
   addPoint(x: number, y: number) {
     if (this.current) {
-      const { stroke, path } = this.current;
+      const { stroke } = this.current;
+      const previousCount = stroke.originalPoints.length;
       stroke.addPoint([x, y, 1]);
+      if (
+        stroke.originalPoints.length !== previousCount &&
+        this.frame === null
+      ) {
+        this.frame = requestAnimationFrame(() => {
+          this.frame = null;
+          this.drawCurrentPath();
+        });
+      }
+    }
+  }
+
+  private drawCurrentPath() {
+    if (this.current) {
+      const { stroke, path } = this.current;
       path.setAttribute(
         "d",
         getSvgPathFromStroke(stroke.getStrokeOutline(), true),
@@ -44,12 +63,24 @@ export class AnnotationTrail {
     }
   }
 
+  private cancelFrame() {
+    if (this.frame !== null) {
+      cancelAnimationFrame(this.frame);
+      this.frame = null;
+    }
+  }
+
   finishPath() {
+    if (this.frame !== null) {
+      this.cancelFrame();
+      this.drawCurrentPath();
+    }
     this.current = null;
   }
 
   cancelPath() {
     if (this.current) {
+      this.cancelFrame();
       this.current.path.remove();
       this.current = null;
       this.changed.trigger();
@@ -57,6 +88,7 @@ export class AnnotationTrail {
   }
 
   clear() {
+    this.cancelFrame();
     this.current = null;
     this.group?.replaceChildren();
     this.changed.trigger();
@@ -66,16 +98,7 @@ export class AnnotationTrail {
 type SVGLayerProps = {
   trails: Trail[];
   annotationTrail: AnnotationTrail;
-  viewport: Pick<
-    AppState,
-    | "width"
-    | "height"
-    | "offsetLeft"
-    | "offsetTop"
-    | "scrollX"
-    | "scrollY"
-    | "zoom"
-  >;
+  viewport: Pick<AppState, "scrollX" | "scrollY" | "zoom">;
 };
 
 export const SVGLayer = ({
@@ -100,31 +123,25 @@ export const SVGLayer = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, trails);
 
-  const { width, height, offsetLeft, offsetTop, scrollX, scrollY, zoom } =
-    viewport;
+  const { scrollX, scrollY, zoom } = viewport;
 
   return (
-    <div className="SVGLayer" aria-hidden="true">
-      <svg ref={svgRef}>
-        <svg
-          x={offsetLeft}
-          y={offsetTop}
-          width={width}
-          height={height}
-          overflow="hidden"
-        >
-          <g
-            className="annotation-trail"
-            ref={annotationTrail.attach}
-            transform={`scale(${zoom.value}) translate(${scrollX} ${scrollY})`}
-            fill="#ff6b35"
-            stroke="#212529"
-            strokeWidth={1.5}
-            strokeLinejoin="round"
-            paintOrder="stroke fill"
-          />
-        </svg>
+    <>
+      <svg className="AnnotationLayer" aria-hidden="true">
+        <g
+          className="annotation-trail"
+          ref={annotationTrail.attach}
+          transform={`scale(${zoom.value}) translate(${scrollX} ${scrollY})`}
+          fill="#ff6b35"
+          stroke="#212529"
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+          paintOrder="stroke fill"
+        />
       </svg>
-    </div>
+      <div className="SVGLayer" aria-hidden="true">
+        <svg ref={svgRef} />
+      </div>
+    </>
   );
 };

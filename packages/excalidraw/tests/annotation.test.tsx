@@ -101,6 +101,53 @@ describe("presentation annotations", () => {
     expect(marks()).toEqual(paths);
   });
 
+  it("coalesces pointer moves into one redraw and flushes the final point", async () => {
+    await render(<Excalidraw />);
+    vi.useFakeTimers();
+    tool("annotation");
+    mouse.downAt(40, 50);
+    const [path] = marks();
+    const redraw = vi.spyOn(path, "setAttribute");
+
+    mouse.moveTo(50, 55);
+    mouse.moveTo(60, 60);
+    mouse.moveTo(70, 62);
+    expect(redraw).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(20));
+    expect(redraw).toHaveBeenCalledTimes(1);
+    const livePath = path.getAttribute("d");
+    act(() => vi.advanceTimersByTime(100));
+    expect(redraw).toHaveBeenCalledTimes(1);
+
+    mouse.upAt(90, 65);
+    expect(path.getAttribute("d")).not.toBe(livePath);
+    act(() => vi.advanceTimersByTime(100));
+    expect(redraw).toHaveBeenCalledTimes(2);
+  });
+
+  it("adds translated embed offsets only when converting input to scene coordinates", async () => {
+    const { container } = await render(
+      <div style={{ transform: "translate(100px, 60px)" }}>
+        <Excalidraw />
+      </div>,
+    );
+    tool("annotation");
+    draw();
+    const transform = overlay().getAttribute("transform");
+    expect(overlay().closest("svg")?.parentElement).toBe(
+      container.querySelector(".excalidraw-container"),
+    );
+
+    API.setAppState({ offsetLeft: 100, offsetTop: 60 });
+    mouse.downAt(140, 110);
+    mouse.moveTo(155, 118);
+    mouse.moveTo(170, 113);
+    mouse.upAt(190, 115);
+    expect(marks()).toHaveLength(2);
+    expect(marks()[1].getAttribute("d")).toBe(marks()[0].getAttribute("d"));
+    expect(overlay()).toHaveAttribute("transform", transform);
+  });
+
   it("clears marks from another tool and never revives a cleared stroke", async () => {
     const rect = API.createElement({ type: "rectangle" });
     await render(<Excalidraw initialData={{ elements: [rect] }} />);
@@ -136,6 +183,7 @@ describe("presentation annotations", () => {
     );
     mouse.moveTo(80, 80);
     mouse.upAt();
+    advancePastLaserDecay();
     expect(marks()).toHaveLength(0);
     draw();
     expect(marks()).toHaveLength(1);
@@ -210,6 +258,21 @@ describe("presentation annotations", () => {
     draw();
     expect(marks()).toHaveLength(1);
     expect(h.state.activeTool.type).not.toBe("annotation");
+  });
+
+  it("applies a host-controlled Annotation tool once view mode ends", async () => {
+    const activeTool = { type: "annotation" } as const;
+    const { rerender } = await render(
+      <Excalidraw viewModeEnabled activeTool={activeTool} />,
+    );
+    expect(h.state.activeTool.type).not.toBe("annotation");
+    draw();
+    expect(marks()).toHaveLength(0);
+
+    rerender(<Excalidraw viewModeEnabled={false} activeTool={activeTool} />);
+    expect(h.state.activeTool.type).toBe("annotation");
+    draw();
+    expect(marks()).toHaveLength(1);
   });
 
   it("offers Annotation in the command palette only when the tool is available", async () => {

@@ -822,7 +822,10 @@ class App extends React.Component<AppProps, AppState> {
         console.warn(
           `"${props.activeTool.type}" tool ("props.activeTool") cannot be activated — disabled via "UIOptions.tools", or not enabled while non-interactive (see "interaction.enabled.tools")`,
         );
-      } else {
+      } else if (
+        props.activeTool.type !== TOOL_TYPE.annotation ||
+        !viewModeEnabled
+      ) {
         forcedActiveTool = updateActiveTool(defaultAppState, props.activeTool);
       }
     }
@@ -3438,6 +3441,8 @@ class App extends React.Component<AppProps, AppState> {
     if (
       forcedToolChanged ||
       prevState.activeTool !== this.state.activeTool ||
+      (forcedTool.type === TOOL_TYPE.annotation &&
+        prevState.viewModeEnabled !== this.state.viewModeEnabled) ||
       this.isToolSupported(forcedTool.type, prevProps) !==
         this.isToolSupported(forcedTool.type, this.props)
     ) {
