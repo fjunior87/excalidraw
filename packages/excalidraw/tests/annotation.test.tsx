@@ -126,7 +126,7 @@ describe("presentation annotations", () => {
   });
 
   it("adds translated embed offsets only when converting input to scene coordinates", async () => {
-    const { container } = await render(
+    await render(
       <div style={{ transform: "translate(100px, 60px)" }}>
         <Excalidraw />
       </div>,
@@ -134,9 +134,12 @@ describe("presentation annotations", () => {
     tool("annotation");
     draw();
     const transform = overlay().getAttribute("transform");
-    expect(overlay().closest("svg")?.parentElement).toBe(
-      container.querySelector(".excalidraw-container"),
+    // jsdom has no layout engine; assert the DOM/CSS positioning contract.
+    const svg = overlay().closest("svg")!;
+    expect(svg.parentElement).toBe(
+      GlobalTestState.interactiveCanvas.parentElement,
     );
+    expect(svg).toHaveStyle({ position: "absolute", inset: "0" });
 
     API.setAppState({ offsetLeft: 100, offsetTop: 60 });
     mouse.downAt(140, 110);

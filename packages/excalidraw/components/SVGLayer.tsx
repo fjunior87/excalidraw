@@ -127,7 +127,12 @@ export const SVGLayer = ({
 
   return (
     <>
-      <svg className="AnnotationLayer" aria-hidden="true">
+      {/* Scene points use the same editor-local origin as the canvas. */}
+      <svg
+        className="AnnotationLayer"
+        style={{ position: "absolute", inset: 0 }}
+        aria-hidden="true"
+      >
         <g
           className="annotation-trail"
           ref={annotationTrail.attach}
